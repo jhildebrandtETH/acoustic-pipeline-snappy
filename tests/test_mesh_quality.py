@@ -133,18 +133,25 @@ class MeshQualityTests(unittest.TestCase):
             self.assertEqual(result["mesh_quality"]["failed_checks"], 2)
             self.assertEqual(read_mesh_element_types(root)["wedges"], 0)
 
-    def test_normal_report_also_contains_quality_page(self):
+    def test_normal_report_includes_solver_core_hours_and_quality_page(self):
         from createSimulationReport import create_simulation_report
         from pypdf import PdfReader
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "log.checkMesh").write_text(BASE + "Mesh OK.")
+            (root / "log.pimpleFoam").write_text(
+                "nProcs : 8\n"
+                "ExecutionTime = 50 s  ClockTime = 60 s\n"
+                "ExecutionTime = 4500 s  ClockTime = 5400 s\n"
+            )
             forces = root / "postProcessing" / "forcesBlades"
             forces.mkdir(parents=True)
             (forces / "merged_forces.dat").write_text("".join(
                 f"{i * .005} 0 1 0 0 1 0 0 1 0 0 1 0\n" for i in range(1, 41)))
             result = create_simulation_report(root, 4000, "AMI", "kOmegaSST", aerodynamics_only=True, quiet=True)
-            text = "\n".join(page.extract_text() for page in PdfReader(result["pdf_path"]).pages)
+            pages = PdfReader(result["pdf_path"]).pages
+            self.assertIn("Solver CPU cores: 8 | Latest run demand: 12 core-hours", pages[0].extract_text())
+            text = "\n".join(page.extract_text() for page in pages)
             self.assertIn("Mesh Quality Metrics", text)
             self.assertIn("CFD Simulation Report", text)
             self.assertEqual(result["mesh_quality"]["score"], 100)

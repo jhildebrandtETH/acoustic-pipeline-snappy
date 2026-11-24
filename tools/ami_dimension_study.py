@@ -28,7 +28,7 @@ def validate_options(args):
 
 
 def case_variants():
-    for radial_step, axial_step in product(range(4), repeat=2):
+    for radial_step, axial_step in product(range(3, -1, -1), repeat=2):
         yield f"_ami_dim_r{radial_step + 1}_a{axial_step + 1}", {
             "diameter_factor": 1.1 + (1.6 - 1.1) * radial_step / 3,
             "axial_fraction": axial_step / 3,

@@ -115,6 +115,21 @@ class SolverOptionsTests(unittest.TestCase):
             status = json.loads((Path(tmp) / 'report/acoustic-status.json').read_text())
             self.assertEqual(status['status'], 'skipped')
 
+    def test_permeable_preprocessing_enables_both_surface_writers(self):
+        from preprocessing import preprocessing
+        root = Path(__file__).resolve().parent.parent
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch('preprocessing.find_source_stls', return_value={'test': Path(tmp) / 'test.stl'}), \
+             patch('tools.snappy_pipeline.prepare_geometry'):
+            for mode in ('AMI', 'MRF'):
+                with self.subTest(mode=mode):
+                    case = Path(tmp) / f'test_4000RPM_{mode}'
+                    preprocessing(case.name, 4000, root, case, 2, mode, False, None,
+                                  'kOmegaSST', 'permeable', 2.5, WALL_FUNCTIONS='no')
+                    controls = (case / 'Parameters/controlDict.cpp').read_text()
+                    self.assertRegex(controls, r'impermeableEnabled\s+yes;')
+                    self.assertRegex(controls, r'permeableEnabled\s+yes;')
+
     def test_aerodynamic_preprocessing_disables_sampling(self):
         from preprocessing import preprocessing
         with tempfile.TemporaryDirectory() as tmp, \

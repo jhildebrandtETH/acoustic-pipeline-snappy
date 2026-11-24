@@ -62,7 +62,9 @@ Adjust the solver, end condition, and resource arguments to the study run.
 `--mode AMI` is implied if omitted. The study uses `--field-init off` and
 can also run with `--mesh-only` or `--aerodynamics-only`. For Slurm, add
 `--slurm --slurm-config /shared/path/cluster.json` as for other orders.
-Cases queue within the selected core budget.
+New orders queue cases by descending diameter and then by descending axial
+extent, starting with `r4_a4`. Slurm determines when submitted jobs start.
+Resumed orders keep their saved case order.
 
 ```sh
 python main.py --sim-dir output/ami-dimension-study --status

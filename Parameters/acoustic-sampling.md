@@ -31,10 +31,11 @@ writeControl timeStep;
 writeInterval 1;
 ```
 
-Only the selected acoustic-surface writer is enabled. Save every adaptive step:
-the source timestamps can be nonuniform, but adjacent samples remain no farther
-apart than the target interval. Both pressure and velocity are retained because
-the FW-H formulations require them. `timePrecision 16` preserves timestamps in
+Permeable cases write both the enclosing surface and the propeller patch.
+Impermeable cases write only the propeller patch. Each enabled writer saves
+pressure and velocity at every adaptive step. The source timestamps can be
+nonuniform, but adjacent samples remain no farther apart than the target
+interval. `timePrecision 16` preserves timestamps in
 the VTK directory names. Every-step output can increase surface-history disk
 usage compared with the previous fixed-cadence writer, especially when Co forces
 small CFD steps. Aerodynamics-only cases keep both acoustic writers disabled.

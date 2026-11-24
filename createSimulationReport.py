@@ -191,10 +191,14 @@ def create_simulation_report(
 
     exec_time = None
     clock_time = None
+    solver_cores = None
 
     if log_file.exists():
         with open(log_file, "r", encoding="utf-8", errors="ignore") as f:
             for line in f:
+                processor_count = re.fullmatch(r"\s*nProcs\s*:\s*([1-9]\d*)\s*", line)
+                if processor_count:
+                    solver_cores = int(processor_count.group(1))
                 m = re.search(
                     r"ExecutionTime\s*=\s*([0-9.eE+-]+)\s*s\s+ClockTime\s*=\s*([0-9.eE+-]+)\s*s",
                     line,
@@ -207,6 +211,17 @@ def create_simulation_report(
         f"{format_seconds(exec_time)} CPU | {format_seconds(clock_time)} wall"
         if exec_time is not None
         else "Not found"
+    )
+    solver_core_hours = (
+        solver_cores * clock_time / 3600
+        if solver_cores is not None and clock_time is not None
+        else None
+    )
+    core_count_text = str(solver_cores) if solver_cores is not None else "Not found"
+    core_hours_text = (
+        f"{solver_core_hours:,.4g} core-hours"
+        if solver_core_hours is not None
+        else "Not available"
     )
 
     force_plot, conv_plot, thrust_stability_history = create_force_plots(
@@ -267,6 +282,9 @@ def create_simulation_report(
 
     y -= 22
     c.drawString(50, y, f"Runtime (rank0): {runtime_text}")
+
+    y -= 18
+    c.drawString(50, y, f"Solver CPU cores: {core_count_text} | Latest run demand: {core_hours_text}")
 
     delta_t_summary = timestep_courant_info["delta_t"]
     flow_co_summary = timestep_courant_info["flow_courant"]
@@ -661,6 +679,8 @@ def create_simulation_report(
         "courant_distribution": courant_distribution,
         "execution_time_s": exec_time,
         "clock_time_s": clock_time,
+        "solver_cores": solver_cores,
+        "solver_core_hours": solver_core_hours,
         "pdf_path": str(output_pdf),
         "force_plot_path": str(force_plot),
         "force_convergence_plot_path": str(conv_plot),

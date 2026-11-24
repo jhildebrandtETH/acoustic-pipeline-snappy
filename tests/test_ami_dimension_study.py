@@ -6,16 +6,24 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import trimesh
-
 from preprocessing import preprocessing
+from tools.ami_dimension_study import case_variants
 from tools.cli import create_parser
 from tools.orders import prepare_simulation_order
 from tools.snappy_pipeline import ROOT
 
 
 class AmiDimensionStudyTests(unittest.TestCase):
+    def test_variants_start_with_largest_diameter_and_axial_extent(self):
+        self.assertEqual(
+            [suffix for suffix, _ in case_variants()],
+            [f'_ami_dim_r{radial}_a{axial}'
+             for radial in (4, 3, 2, 1) for axial in (4, 3, 2, 1)],
+        )
+
     def test_full_order_geometry_and_resume(self):
+        import trimesh
+
         with tempfile.TemporaryDirectory() as tmp, patch('tools.orders.preflight'):
             root = Path(tmp)
             (root / 'STL').mkdir()
@@ -50,7 +58,7 @@ class AmiDimensionStudyTests(unittest.TestCase):
                 target, data = prepare(case['folder'], order['acoustic_sphere_diameter'])
                 dimensions = data['ami_dimension_study']
                 diameter = data['diameter_m']
-                radial_step, axial_step = divmod(index, 4)
+                radial_step, axial_step = divmod(len(order['cases']) - 1 - index, 4)
                 fraction = axial_step / 3
                 self.assertAlmostEqual(2 * data['rotor_radius_m'] / diameter,
                                        1.1 + radial_step / 6)

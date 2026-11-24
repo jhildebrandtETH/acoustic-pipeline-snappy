@@ -113,7 +113,7 @@ def preprocessing(
     control_parameters = target_directory / "Parameters" / "controlDict.cpp"
 
     if ACOUSTIC_SURFACE == "permeable":
-        update_parameter(control_parameters, "impermeableEnabled", "no", quiet=True)
+        update_parameter(control_parameters, "impermeableEnabled", "yes", quiet=True)
         update_parameter(control_parameters, "permeableEnabled", "yes", quiet=True)
     elif ACOUSTIC_SURFACE == "impermeable":
         update_parameter(control_parameters, "impermeableEnabled", "yes", quiet=True)
