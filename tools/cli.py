@@ -39,8 +39,8 @@ def create_parser():
         type=Path,
         help="Order directory in WSL or on a mounted drive, in a dedicated output folder. Empty orders use the selected propeller. Existing directories are accepted; an existing simulation_order.json requires --resume.",
     )
-    parser.add_argument('--cleanup-case', type=Path, metavar='CASE',
-                        help='Preview disk cleanup of one finished OpenFOAM case.')
+    parser.add_argument('--cleanup-case', type=Path, metavar='DIRECTORY',
+                        help='Preview disk cleanup of a finished OpenFOAM case or an entire study.')
     parser.add_argument('--apply-cleanup', action='store_true',
                         help='Delete the files listed by --cleanup-case.')
     parser.add_argument("--rpms", nargs="+", type=int)

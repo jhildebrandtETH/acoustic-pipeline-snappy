@@ -451,17 +451,20 @@ see [the sphere study guide](Parameters/acoustic-sphere-study.md).
 This feature is in the root snappy pipeline; the ANSYS import pipeline is unchanged.
 
 
-## Disk cleanup for a finished case
+## Disk cleanup for a study or case
 
-Pass the individual case folder to preview the deletion list and estimated
-space savings from the pipeline directory.
+Pass the study directory to preview cleanup for every included case. The preview
+shows the retained timestep and estimated savings for each case and for the study.
 
 ```bash
-case="$HOME/run/my-study/10x7E_4000RPM_AMI"
-python main.py --cleanup-case "$case"
-python main.py --cleanup-case "$case" --apply-cleanup
+study="$HOME/run/my-study"
+python main.py --cleanup-case "$study"
+python main.py --cleanup-case "$study" --apply-cleanup
 ```
 
+You can also pass an individual case directory. Study cleanup uses the cases
+listed in `simulation_order.json` when present, or detects OpenFOAM cases directly
+inside the study directory. Every case must pass validation before any deletion.
 Cleanup keeps the latest positive CFD timestep, the initial fields in `0/`,
 the mesh and case dictionaries, solver logs, force and residual histories, and
 processed output in the main and acoustic study reports. This includes

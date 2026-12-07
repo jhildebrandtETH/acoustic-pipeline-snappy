@@ -1,6 +1,7 @@
 import gzip
 import io
 import json
+import shutil
 from contextlib import nullcontext, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -106,3 +107,39 @@ class CaseCleanupTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unfinished pipeline or Slurm"):
             cleanup_case(self.case, apply=True)
         self.assertTrue(self.old.is_dir())
+
+    def test_study_without_manifest_discovers_case_directories(self):
+        with redirect_stdout(io.StringIO()) as output:
+            cleanup_case(self.case.parent)
+        self.assertIn("Estimated study total for 1 cases", output.getvalue())
+        self.assertTrue(self.old.is_dir())
+
+    def test_study_preview_and_apply_to_all_registered_cases(self):
+        root = self.case.parent
+        second = root / "second-case"
+        shutil.copytree(self.case, second)
+        (root / "simulation_order.json").write_text(json.dumps({"cases": [
+            {"folder": case.name, "status": "postprocessing_done"} for case in (self.case, second)
+        ]}))
+        with redirect_stdout(io.StringIO()) as output:
+            cleanup_case(root)
+            self.assertTrue(self.old.is_dir())
+            self.assertTrue((second / self.old.name).is_dir())
+            cleanup_case(root, apply=True)
+        self.assertIn("Estimated study total for 2 cases", output.getvalue())
+        for case in (self.case, second):
+            self.assertFalse((case / self.old.name).exists())
+            self.assertFalse((case / self.samples.relative_to(self.case)).exists())
+            self.assertTrue((case / self.latest.name / "U.gz").is_file())
+            self.assertTrue((case / self.archive.relative_to(self.case)).is_file())
+
+    def test_unfinished_case_blocks_deletion_across_study(self):
+        root = self.case.parent
+        (root / "simulation_order.json").write_text(json.dumps({"cases": [
+            {"folder": self.case.name, "status": "postprocessing_done"},
+            {"folder": "queued-case", "status": "pending"},
+        ]}))
+        with self.assertRaisesRegex(ValueError, "queued-case.*unfinished"):
+            cleanup_case(root, apply=True)
+        self.assertTrue(self.old.is_dir())
+        self.assertTrue(self.samples.is_dir())

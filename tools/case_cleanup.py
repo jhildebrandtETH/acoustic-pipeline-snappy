@@ -1,5 +1,6 @@
-"""Compact a finished OpenFOAM case while retaining restart and acoustic results."""
+"""Compact OpenFOAM cases while retaining restart and acoustic results."""
 
+from dataclasses import dataclass
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -25,20 +26,18 @@ def _local_directory(path):
     return path.is_dir()
 
 
-def _check_order(case, order_directory):
+def _order_cases(order_directory):
     order_file = order_directory / "simulation_order.json"
     if not order_file.is_file():
-        return
+        return None
     order = json.loads(order_file.read_text(encoding="utf-8"))
+    cases = {}
     for entry in order["cases"]:
-        if (order_directory / entry["folder"]).resolve() != case:
-            continue
-        if entry["status"] != "postprocessing_done" or (
-            entry.get("slurm_job") and not entry["slurm_job"].get("terminal")
-        ):
-            raise ValueError(f"{case.name} has unfinished pipeline or Slurm work.")
-        return
-    raise ValueError(f"{case} is not a case in {order_file}.")
+        name = entry["folder"]
+        if not name or name in (".", "..") or Path(name).name != name:
+            raise ValueError(f"Invalid case folder in {order_file}: {name!r}")
+        cases[order_directory / name] = entry
+    return cases
 
 
 def _check_acoustic_results(report):
@@ -160,45 +159,95 @@ def _copy_restart_mesh(sources, destination):
             staged.unlink(missing_ok=True)
 
 
+@dataclass
+class _CleanupPlan:
+    case: Path
+    latest: Path
+    older: list[Path]
+    mesh_sources: list[Path]
+    acoustic_targets: list[Path]
+    reclaimable: int
+
+
+def _plan_case(case, registered_cases):
+    if registered_cases is not None:
+        if case not in registered_cases:
+            raise ValueError("Case is absent from simulation_order.json.")
+        entry = registered_cases[case]
+        job = entry.get("slurm_job")
+        if entry["status"] != "postprocessing_done" or (job and not job.get("terminal")):
+            raise ValueError("Case has unfinished pipeline or Slurm work.")
+    if not _local_directory(case) or not (case / "system/controlDict").is_file():
+        raise ValueError("Expected an OpenFOAM case directory with system/controlDict.")
+    if any(case.glob("processor*")):
+        raise ValueError("Finish reconstruction and processor cleanup before compacting this case.")
+    times = [case / name for name in sorted(_numeric_time_directories(case), key=Decimal)]
+    if not times:
+        raise ValueError("No positive OpenFOAM timestep was found.")
+    for time in times:
+        _local_directory(time)
+    latest, older = times[-1], times[:-1]
+    mesh_sources = _restart_checkpoint(case, latest, older)
+    acoustic_targets = _acoustic_cleanup_targets(case)
+    reclaimable = sum(map(_size, older + acoustic_targets))
+    reclaimable -= sum(path.stat().st_size for path in mesh_sources)
+    return _CleanupPlan(case, latest, older, mesh_sources, acoustic_targets, reclaimable)
+
+
+def _print_plan(plan):
+    print(f"Case: {plan.case}")
+    print(f"Keep restart timestep: {plan.latest.name}")
+    print("Keep initial fields, mesh, settings, reports, spectra, and propagated observer traces.")
+    if plan.mesh_sources:
+        print(f"Copy {len(plan.mesh_sources)} inherited mesh files into {plan.latest.name}/polyMesh.")
+    if plan.older:
+        print(f"Delete {len(plan.older)} older CFD timesteps ({plan.older[0].name} to {plan.older[-1].name}).")
+    for target in plan.acoustic_targets:
+        print(f"Delete {target.relative_to(plan.case)}")
+    print(f"Estimated data removed: {plan.reclaimable / 1024**3:.2f} GiB ({plan.reclaimable:,} bytes).")
+
+
 def cleanup_case(case_directory, *, apply=False, order_directory=None):
-    """Preview or remove old CFD fields and raw FW-H inputs for one case."""
-    case = safe_path(case_directory)
-    if not case.is_dir():
-        raise ValueError(f"Case directory does not exist: {case}")
-    order_directory = safe_path(order_directory) if order_directory else case.parent
-    if order_directory != case.parent:
-        raise ValueError(f"The order directory must be the parent of the case: {case.parent}")
+    """Preview or apply cleanup for a case or every case in a study."""
+    target = safe_path(case_directory)
+    if not target.is_dir():
+        raise ValueError(f"Directory does not exist: {target}")
+    study = (target / "simulation_order.json").is_file() or not (target / "system/controlDict").is_file()
+    root = target if study else target.parent
+    if order_directory is not None and safe_path(order_directory) != root:
+        raise ValueError(f"The order directory for this cleanup must be {root}.")
 
-    with order_lock(order_directory):
-        _check_order(case, order_directory)
-        if any(case.glob("processor*")):
-            raise ValueError("Finish reconstruction and processor cleanup before compacting this case.")
-        times = [case / name for name in sorted(_numeric_time_directories(case), key=Decimal)]
-        if not times:
-            raise ValueError("No positive OpenFOAM timestep was found.")
-        for time in times:
-            _local_directory(time)
-        latest, older = times[-1], times[:-1]
-        mesh_sources = _restart_checkpoint(case, latest, older)
-        acoustic_targets = _acoustic_cleanup_targets(case)
-        reclaimable = sum(map(_size, older + acoustic_targets))
-        reclaimable -= sum(path.stat().st_size for path in mesh_sources)
-
-        print(f"Case: {case}")
-        print(f"Keep restart timestep: {latest.name}")
-        print("Keep initial fields, mesh, settings, reports, spectra, and propagated observer traces.")
-        if mesh_sources:
-            print(f"Copy {len(mesh_sources)} inherited mesh files into {latest.name}/polyMesh.")
-        if older:
-            print(f"Delete {len(older)} older CFD timesteps ({older[0].name} to {older[-1].name}).")
-        for target in acoustic_targets:
-            print(f"Delete {target.relative_to(case)}")
-        print(f"Estimated data removed: {reclaimable / 1024**3:.2f} GiB ({reclaimable:,} bytes).")
-
-        if apply:
-            _copy_restart_mesh(mesh_sources, latest / "polyMesh")
-            for target in older + acoustic_targets:
-                shutil.rmtree(target)
-            print("Cleanup complete.")
+    with order_lock(root):
+        registered_cases = _order_cases(root)
+        if not study:
+            cases = [target]
+        elif registered_cases is not None:
+            cases = sorted(registered_cases)
         else:
+            cases = sorted(path for path in root.iterdir() if (path / "system/controlDict").is_file())
+        if not cases:
+            raise ValueError(f"No OpenFOAM case directories found in {root}.")
+
+        plans = []
+        blocked = []
+        for case in cases:
+            try:
+                plans.append(_plan_case(case, registered_cases))
+            except (ValueError, OSError) as error:
+                blocked.append(f"{case}: {error}")
+        for plan in plans:
+            _print_plan(plan)
+        if blocked:
+            raise ValueError("Cleanup blocked before deleting any files:\n" + "\n".join(blocked))
+        if study:
+            total = sum(plan.reclaimable for plan in plans)
+            print(f"Estimated study total for {len(plans)} cases: {total / 1024**3:.2f} GiB ({total:,} bytes).")
+        if not apply:
             print("Preview only. Add --apply-cleanup to delete these files.")
+            return
+
+        for plan in plans:
+            _copy_restart_mesh(plan.mesh_sources, plan.latest / "polyMesh")
+            for path in plan.older + plan.acoustic_targets:
+                shutil.rmtree(path)
+        print("Cleanup complete.")
