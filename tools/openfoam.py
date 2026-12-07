@@ -29,6 +29,8 @@ def _numeric_time_directories(directory, maximum_time=None):
         if not path.is_dir():
             continue
 
+        if not re.fullmatch(_OPENFOAM_NUMBER, path.name):
+            continue
         try:
             time_value = Decimal(path.name)
         except InvalidOperation:
@@ -1988,56 +1990,17 @@ def has_timestep(case_path):
         return False
 
 
-def get_safe_timestep(case_dir: Path, required_fields=("U", "p")):
-    """
-    Returns safest timestep for resume:
-    - Uses processor0 if parallel case exists
-    - Falls back to case root if serial
-    - Ignores timestep 0
-    - Checks required fields exist
-    - Picks newest valid timestep
-    """
+def get_safe_timestep(case_dir: Path, required_fields=("U", "p"), *, as_name=False):
+    """Pick the newest saved checkpoint with the required fields."""
+    processors = sorted(case_dir.glob("processor*"))
+    base_dir = processors[0] if processors else case_dir
+    times = sorted(_numeric_time_directories(base_dir), key=Decimal, reverse=True)
 
-    # detect processor folders
-    processor_dirs = sorted(case_dir.glob("processor*"))
-
-    if processor_dirs:
-        base_dir = processor_dirs[0]  # use processor0 as reference
-    else:
-        base_dir = case_dir
-
-    times = []
-
-    # collect numeric timestep folders
-    for path in base_dir.iterdir():
-        if not path.is_dir():
-            continue
-
-        try:
-            t = float(path.name)
-        except ValueError:
-            continue
-
-        if t > 0:
-            times.append(t)
-
-    if not times:
-        return None
-
-    times = sorted(times)
-
-    # iterate newest → oldest
-    for t in reversed(times):
-        time_dir = base_dir / f"{t:.10g}"
-
-        valid = True
-        for field in required_fields:
-            if not (time_dir / field).exists():
-                valid = False
-                break
-
-        if valid:
-            return t
+    for name in times:
+        time_dir = base_dir / name
+        if all((time_dir / field).is_file() or (time_dir / f"{field}.gz").is_file()
+               for field in required_fields):
+            return name if as_name else float(name)
 
     return None
 

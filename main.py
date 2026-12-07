@@ -22,6 +22,20 @@ def main() -> None:
     parser = create_parser()
     args = parser.parse_args()
 
+    if args.cleanup_case:
+        from tools.case_cleanup import cleanup_case
+        if args.status or args.watch or args.resume or args.mesh_case or args.mesh_native or args.slurm:
+            parser.error('--cleanup-case must run separately from simulation and status commands')
+        try:
+            cleanup_case(args.cleanup_case, apply=args.apply_cleanup, order_directory=args.sim_dir)
+        except (ValueError, OSError, RuntimeError) as error:
+            parser.exit(1, f"Case cleanup failed: {error}\n")
+        return
+    if args.apply_cleanup:
+        parser.error('--apply-cleanup requires --cleanup-case')
+    if args.sim_dir is None:
+        parser.error('--sim-dir is required unless using --cleanup-case')
+
     if args.status or args.watch:
         from tools.case_monitor import show_status
         show_status(args.sim_dir, watch=args.watch)

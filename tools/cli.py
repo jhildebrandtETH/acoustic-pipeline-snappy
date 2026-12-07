@@ -37,9 +37,12 @@ def create_parser():
     parser.add_argument(
         "--sim-dir",
         type=Path,
-        required=True,
         help="Order directory in WSL or on a mounted drive, in a dedicated output folder. Empty orders use the selected propeller. Existing directories are accepted; an existing simulation_order.json requires --resume.",
     )
+    parser.add_argument('--cleanup-case', type=Path, metavar='CASE',
+                        help='Preview disk cleanup of one finished OpenFOAM case.')
+    parser.add_argument('--apply-cleanup', action='store_true',
+                        help='Delete the files listed by --cleanup-case.')
     parser.add_argument("--rpms", nargs="+", type=int)
     parser.add_argument("--mesh-case", type=Path,
                         help="Simple-geometry input case (system dictionaries and constant/triSurface); run serial snappy and reports without rotor setup. Requires --mesh-only.")

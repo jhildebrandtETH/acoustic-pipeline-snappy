@@ -164,7 +164,7 @@ def openfoamSimulation(
         else:
             start_foundation()
             report_case_stage(STATUS_CALLBACK, "resume", "finding safe timestep")
-            safe_time = get_safe_timestep(simulation_working_directory)
+            safe_time = get_safe_timestep(simulation_working_directory, as_name=True)
 
             if safe_time is None:
                 report_case_stage(
@@ -252,7 +252,7 @@ def openfoamSimulation(
             select_resume_time = (
                 "bash -c 'source /opt/openfoam13/etc/bashrc && "
                 "foamDictionary system/controlDict -entry startFrom -set startTime && "
-                f"foamDictionary system/controlDict -entry startTime -set {float(safe_time):.10g}'"
+                f"foamDictionary system/controlDict -entry startTime -set {safe_time}'"
             )
             if not run_openfoam_command(container, select_resume_time,
                     "select validated restart time", STATUS_CALLBACK, "resume"):

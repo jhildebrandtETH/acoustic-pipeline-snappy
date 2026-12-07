@@ -451,6 +451,40 @@ see [the sphere study guide](Parameters/acoustic-sphere-study.md).
 This feature is in the root snappy pipeline; the ANSYS import pipeline is unchanged.
 
 
+## Disk cleanup for a finished case
+
+Pass the individual case folder to preview the deletion list and estimated
+space savings from the pipeline directory.
+
+```bash
+case="$HOME/run/my-study/10x7E_4000RPM_AMI"
+python main.py --cleanup-case "$case"
+python main.py --cleanup-case "$case" --apply-cleanup
+```
+
+Cleanup keeps the latest positive CFD timestep, the initial fields in `0/`,
+the mesh and case dictionaries, solver logs, force and residual histories, and
+processed output in the main and acoustic study reports. This includes
+numerical spectra, comparison tables, plots, and compact propagated pressure
+traces at the existing microphones. Cleanup copies any earlier mesh files
+needed at restart into the retained timestep.
+
+Cleanup deletes earlier positive CFD timestep directories, raw blade patch and
+permeable sphere samples (including additional recorded spheres), and the
+pipeline's acoustic sampling and binary field caches. Finish acoustic
+postprocessing and reconstruct and clear processor directories before cleanup.
+The preview checks the latest restart fields and verifies the saved numerical
+observer data before permitting removal of recorded surface histories.
+
+To extend the CFD run, start OpenFOAM at the retained time using
+`startFrom latestTime` and a later `endTime`. For parallel continuation,
+decompose the retained checkpoint first. The scheduler's order-level `--resume`
+skips cases already marked complete. You can regenerate spectra or compare
+harmonics using the saved microphone traces. New observer positions, different
+FW-H surfaces, or source-term decompositions that were never exported require
+new source samples. Historical flow-field visualizations require the original
+volume snapshots.
+
 ## Case monitor: local and Slurm
 
 Use python main.py --sim-dir /path/to/order --watch (or --status) for either execution mode, without a Slurm config. See [case monitor details](Parameters/case-monitor.md).
