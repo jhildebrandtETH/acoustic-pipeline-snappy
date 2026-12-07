@@ -43,6 +43,8 @@ def create_parser():
                         help='Preview disk cleanup of a finished OpenFOAM case or an entire study.')
     parser.add_argument('--apply-cleanup', action='store_true',
                         help='Delete the files listed by --cleanup-case.')
+    parser.add_argument('--exclude-case', action='append', default=[], metavar='FOLDER',
+                        help='Leave this case folder out of study cleanup. May be repeated.')
     parser.add_argument("--rpms", nargs="+", type=int)
     parser.add_argument("--mesh-case", type=Path,
                         help="Simple-geometry input case (system dictionaries and constant/triSurface); run serial snappy and reports without rotor setup. Requires --mesh-only.")

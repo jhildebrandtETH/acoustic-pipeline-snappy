@@ -135,11 +135,20 @@ class CaseCleanupTests(unittest.TestCase):
 
     def test_unfinished_case_blocks_deletion_across_study(self):
         root = self.case.parent
+        unfinished = root / "queued-case"
+        shutil.copytree(self.case, unfinished)
         (root / "simulation_order.json").write_text(json.dumps({"cases": [
             {"folder": self.case.name, "status": "postprocessing_done"},
-            {"folder": "queued-case", "status": "pending"},
+            {"folder": unfinished.name, "status": "pending"},
         ]}))
         with self.assertRaisesRegex(ValueError, "queued-case.*unfinished"):
             cleanup_case(root, apply=True)
         self.assertTrue(self.old.is_dir())
         self.assertTrue(self.samples.is_dir())
+        with self.assertRaisesRegex(ValueError, "Unknown case folders"):
+            cleanup_case(root, apply=True, exclude_cases=("wrong-folder",))
+        with redirect_stdout(io.StringIO()) as output:
+            cleanup_case(root, apply=True, exclude_cases=(unfinished.name,))
+        self.assertIn("Excluded case:", output.getvalue())
+        self.assertFalse(self.old.exists())
+        self.assertTrue((unfinished / self.old.name).is_dir())

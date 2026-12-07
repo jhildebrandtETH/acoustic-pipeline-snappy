@@ -176,7 +176,10 @@ def _plan_case(case, registered_cases):
         entry = registered_cases[case]
         job = entry.get("slurm_job")
         if entry["status"] != "postprocessing_done" or (job and not job.get("terminal")):
-            raise ValueError("Case has unfinished pipeline or Slurm work.")
+            detail = f"Pipeline status is {entry['status']!r}"
+            if job and not job.get("terminal"):
+                detail += f"; Slurm job {job.get('id', '?')} is {job.get('state', 'unconfirmed')}"
+            raise ValueError(f"Case has unfinished pipeline or Slurm work. {detail}.")
     if not _local_directory(case) or not (case / "system/controlDict").is_file():
         raise ValueError("Expected an OpenFOAM case directory with system/controlDict.")
     if any(case.glob("processor*")):
@@ -207,12 +210,14 @@ def _print_plan(plan):
     print(f"Estimated data removed: {plan.reclaimable / 1024**3:.2f} GiB ({plan.reclaimable:,} bytes).")
 
 
-def cleanup_case(case_directory, *, apply=False, order_directory=None):
+def cleanup_case(case_directory, *, apply=False, order_directory=None, exclude_cases=()):
     """Preview or apply cleanup for a case or every case in a study."""
     target = safe_path(case_directory)
     if not target.is_dir():
         raise ValueError(f"Directory does not exist: {target}")
     study = (target / "simulation_order.json").is_file() or not (target / "system/controlDict").is_file()
+    if exclude_cases and not study:
+        raise ValueError("--exclude-case requires a study directory.")
     root = target if study else target.parent
     if order_directory is not None and safe_path(order_directory) != root:
         raise ValueError(f"The order directory for this cleanup must be {root}.")
@@ -227,6 +232,16 @@ def cleanup_case(case_directory, *, apply=False, order_directory=None):
             cases = sorted(path for path in root.iterdir() if (path / "system/controlDict").is_file())
         if not cases:
             raise ValueError(f"No OpenFOAM case directories found in {root}.")
+        if exclude_cases:
+            excluded = set(exclude_cases)
+            unknown = excluded - {case.name for case in cases}
+            if unknown:
+                raise ValueError(f"Unknown case folders to exclude: {', '.join(sorted(unknown))}")
+            cases = [case for case in cases if case.name not in excluded]
+            if not cases:
+                raise ValueError("All cases were excluded from cleanup.")
+            for name in sorted(excluded):
+                print(f"Excluded case: {root / name}")
 
         plans = []
         blocked = []

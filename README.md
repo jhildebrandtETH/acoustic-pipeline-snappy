@@ -464,7 +464,9 @@ python main.py --cleanup-case "$study" --apply-cleanup
 
 You can also pass an individual case directory. Study cleanup uses the cases
 listed in `simulation_order.json` when present, or detects OpenFOAM cases directly
-inside the study directory. Every case must pass validation before any deletion.
+inside the study directory. Every selected case must pass validation before any deletion.
+Use --exclude-case FOLDER to skip a case by its folder name. Repeat this option
+for multiple exclusions.
 Cleanup keeps the latest positive CFD timestep, the initial fields in `0/`,
 the mesh and case dictionaries, solver logs, force and residual histories, and
 processed output in the main and acoustic study reports. This includes

@@ -27,12 +27,15 @@ def main() -> None:
         if args.status or args.watch or args.resume or args.mesh_case or args.mesh_native or args.slurm:
             parser.error('--cleanup-case must run separately from simulation and status commands')
         try:
-            cleanup_case(args.cleanup_case, apply=args.apply_cleanup, order_directory=args.sim_dir)
+            cleanup_case(args.cleanup_case, apply=args.apply_cleanup, order_directory=args.sim_dir,
+                         exclude_cases=args.exclude_case)
         except (ValueError, OSError, RuntimeError) as error:
             parser.exit(1, f"Case cleanup failed: {error}\n")
         return
     if args.apply_cleanup:
         parser.error('--apply-cleanup requires --cleanup-case')
+    if args.exclude_case:
+        parser.error('--exclude-case requires --cleanup-case')
     if args.sim_dir is None:
         parser.error('--sim-dir is required unless using --cleanup-case')
 
